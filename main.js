@@ -1672,7 +1672,7 @@ function updateNpcs(dt) {
 function foes() { if (shootOn()) return shootFoes(); const a = []; for (const g of gangs) if (g.hp > 0 && g.per.g.visible) a.push(g); for (const n of npcs) if (n.hp > 0) a.push(n); return a; }
 function hitFoe(f, dmg, kx, kz) { if (f.remote) { shootHit(f.remote, dmg); return; } if (f.npc) damageNpc(f, dmg, kx, kz); else damageGang(f, dmg, kx, kz); }
 // こうげきできるか(歩いていて、たおれていない)
-function canAttack() { return G.started && (G.mode === 'solo' || (shootOn() && G.shDown <= 0)) && player.mode === 'foot' && player.hp > 0 && G.downT <= 0 && G.stunT <= 0 && !paused(); }
+function canAttack() { return G.started && (G.mode === 'solo' || (shootOn() && G.shDown <= 0)) && (player.mode === 'foot' || (player.mode === 'ride' && rideOk())) && player.hp > 0 && G.downT <= 0 && G.stunT <= 0 && !paused(); }
 const curWeapon = () => player.inv[player.wi];
 const isGun = wk => !WEAPONS[wk].melee; // ねらって使う武器(銃・投げる物)
 const isThrown = wk => !!WEAPONS[wk].thrown;
@@ -1727,7 +1727,8 @@ function fireGun(wk, dir, assist, turn) {
    当たったかは撃った人のスマホで決めて、送る位置の ev に入れる([番号, 'h', 相手, ダメージ, かぶる/巻きつく])。撃たれた人のスマホが体力をへらす
    見た目だけのもの(弾のすじ 'r'・投げた豚の頭 'p'・ヘビ 's')も ev で送る。やられたら dn(やられた数)と by(たおした人)を送る → ホストが数える
    アイテムは online.js のホストが置く(R.state.items)。近づくと pk = [番号, 何回目か] を送って、ホストが got に書いたら効く */
-const SHOOT_T = { respawn: 3, inv: 2, runDmg: 50, runSpeed: 5, speed: 1.4, speedT: 10, heal: 40, vest: 50, ammo: { pistol: 12, mg: 30, rifle: 5, rifleBox: 3 }, pick: 3.2, evKeep: 1.2 };
+const SHOOT_T = { respawn: 3, inv: 2, runDmg: 50, runSpeed: 5, speed: 1.4, speedT: 10, heal: 40, vest: 50, ammo: { pistol: 12, mg: 30, rifle: 5, rifleBox: 3 }, pick: 3.2, evKeep: 1.2,
+  jackDown: 1.5, jackDmg: 15, jackCd: 3, rideW: ['pistol', 'mg'] }; // 車を奪われた人: たおれる秒・へる体力・奪い返せない秒。助手席で使える武器(v=43)
 const shootOn = () => G.mode === 'race' && G.rule === 'shoot';
 const ITEM_NAME = { ammo: '弾の箱', vest: '防弾チョッキ', heal: '回復薬', speed: 'スピードアップ' };
 const itemName = k => tr(WEAPONS[k] ? WEAPONS[k].name : ITEM_NAME[k]);
@@ -1745,15 +1746,17 @@ function shootRecv() {
       if (!Array.isArray(e) || e[0] <= last) continue; last = e[0];
       const [, type, a, b, c, d, f] = e;
       if (type === 'h' && a === R.me) shootHurt(b, id, c);
+      else if (type === 'j') jackedBy(a, id); // 車を奪われた(v=43)。a = 運転していた人
+      else if (type === 'c' && a === R.me && player.mode === 'car') carHurt(player.car, b, c || undefined); // 助手席の人が撃たれた分は、車に(v=43)
       else if (type === 'r') tracer(a, b, c, d);
-      else if (type === 'x') shootBoomRecv(a, b, c || id); // 車の爆発(v=42)。c = 車をこわした人(なければ送った人)
+      else if (type === 'x') shootBoomRecv(a, b, c || id, id); // 車の爆発(v=42)。c = 車をこわした人(なければ送った人)
       else if (type === 'q') { const [, , x0, y0, z0, x1, y1, z1] = e; tracer(x0, z0, x1, z1, y0, y1); }
       else if (type === 'p' || type === 's') { const kind = type === 'p' ? 'pig' : 'snake', m = marketItem(kind), L = Math.max(0.5, Math.hypot(c - a, d - b)); m.position.set(a, 1.7, b); scene.add(m); shots.push({ kind, m, x0: a, z0: b, x1: c, z1: d, L, y1: f ? 1.6 : 0.5, t: 0, dur: Math.max(0.2, L / MKT.speed), vis: true }); }
     }
     R.evSeen[id] = last;
   }
 }
-function shootBoomRecv(x, z, by) { boomFx(x, z); if (R.state && R.state.phase === 'play') boomArea(x, z, by, false, null, false); } // ほかの人の画面で起きた車の爆発(v=42)
+function shootBoomRecv(x, z, by, from) { boomFx(x, z); if (R.rideBoom && R.rideBoom.id === from && T - R.rideBoom.t < 1.5) return; if (R.state && R.state.phase === 'play') boomArea(x, z, by, false, null, false); } // 助手席で乗っていた車の爆発は、もう受けた(v=43) // ほかの人の画面で起きた車の爆発(v=42)
 // チーム戦(v=42): 同じチームの人か
 const mateOf = id => { const s = R.state; return !!(s && s.team && id && id !== R.me && s.team[id] !== undefined && s.team[id] === s.team[R.me]); };
 /* せまくなる安全地帯(v=42)。ホストが game.zone = { x, z, r0, r1, s0, s1, tt, dmg } を決める。
@@ -1782,7 +1785,8 @@ function shootHurt(d, by, st) {
   if (!shootOn() || G.shDown > 0 || T < G.shInv || player.hp <= 0 || R.state && R.state.phase !== 'play') return;
   if (by && mateOf(by)) return; // チーム戦(v=42): 味方の弾・爆発は当たらない
   if (st === 'b') setStatus(player, 'blind'); else if (st === 'f') { setStatus(player, 'frozen'); if (player.mode === 'car') player.car.v *= 0.3; }
-  if (player.mode === 'car' && !st && d > 0) { carHurt(player.car, d, by); d *= 0.5; } // 車に乗っていると、車に当たって、体へのダメージは半分(v=42)
+  if (player.mode === 'car' && !st && d > 0) { carHurt(player.car, d, by); d *= 0.5; }
+  else if (player.mode === 'ride' && !st && d > 0) { shootEv(['c', player.ride, Math.round(d * 10) / 10, by || '']); d *= 0.5; } // 助手席も同じ: 車(運転している人のスマホ)に全部・体に半分(v=43) // 車に乗っていると、車に当たって、体へのダメージは半分(v=42)
   if (player.armor > 0) { const a = Math.min(player.armor, d); player.armor -= a; d -= a; }
   if (d <= 0 && !st) return;
   player.hp = Math.max(0, player.hp - d); hurtT = 0.35;
@@ -1793,7 +1797,7 @@ function shootReset() { // 持ち物を全部なくして、素手・体力100
   setHand(player.per, player, null); clearStatus(player); pendShot = null; endAim(); endScope(); G.spdT = 0;
 }
 function shootDie(by) {
-  G.shDown = SHOOT_T.respawn; G.dn++; G.by = by || null; G.pk = null; if (player.mode === 'car') exitCar();
+  G.shDown = SHOOT_T.respawn; G.dn++; G.by = by || null; G.pk = null; if (player.mode === 'car') exitCar(); else if (player.mode === 'ride') leaveRide();
   player.per.g.rotation.x = -Math.PI / 2; clearStatus(player); endAim(); endScope();
   toast(by ? tr('{name}にやられた…', { name: raceName(by) }) : tr('やられた…'), 2.4);
 }
@@ -1850,8 +1854,59 @@ function clearItems() { for (const m of R.itemM) if (m) scene.remove(m.g); R.ite
 // 車でひく(1人1秒に1回。歩いている人だけ)
 function shootRun(id) {
   if (player.mode !== 'car' || Math.abs(player.car.v) <= SHOOT_T.runSpeed || G.shDown > 0 || !R.state || R.state.phase !== 'play') return;
-  const a = R.avatars[id], r = R.remotes[id]; if (!a || !a.seen || !r || r.c || r.dd || r.iv || r.rf || mateOf(id) || (R.runCd[id] || 0) > T) return;
+  const a = R.avatars[id], r = R.remotes[id]; if (!a || !a.seen || !r || r.c || r.ri || r.dd || r.iv || r.rf || mateOf(id) || (R.runCd[id] || 0) > T) return;
   if (carDist(player.car, a.x, a.z) < 2.6) { R.runCd[id] = T + 1; shootHit(id, SHOOT_T.runDmg); spark(a.x, 1, a.z); }
+}
+/* ===== 相手の車を奪う・味方の車の助手席に乗る(v=43。サバイバルだけ) =====
+   奪う: 相手の車のそばで「乗る」→ 自分のスマホに同じ車(種類・色・体力・火)を出して乗る。ev 'j' で相手に知らせる →
+   相手のスマホは車を消して、放り出されて 1.5秒たおれる・体力 -15。奪われた人は3秒、だれの車も奪えない
+   助手席: チーム戦で味方の車のそばで「乗る」。位置は運転している人についていく(送る位置の ri = 運転している人)。ピストルとマシンガンで撃てる
+   運転している人が降りる・やられる・車が爆発すると、いっしょに降りる。敵に奪われると、2人とも放り出される */
+const rideOk = () => SHOOT_T.rideW.includes(curWeapon());
+function remoteCarNear() { // 近くの、ほかの人が運転している車
+  if (!shootOn() || !R.state || R.state.phase !== 'play' || player.roof || player.mode !== 'foot') return null; let best = null, bd = TUNE.enterDist;
+  for (const id in R.avatars) {
+    const a = R.avatars[id], r = R.remotes[id]; if (!a.seen || !r || !r.c || r.ri || r.dd || r.bx || (R.jk[id] || 0) > T) continue;
+    const d = carDist({ x: a.x, z: a.z, h: a.h, type: a.type }, player.x, player.z); if (d < bd) { bd = d; best = id; }
+  }
+  return best ? { id: best, d: bd } : null;
+}
+function jackCar(id) {
+  const a = R.avatars[id], r = R.remotes[id], ch = Array.isArray(r.ch) ? r.ch : null;
+  const c = newCar('parked', a.x, a.z, a.h, typeof r.cc === 'number' ? r.cc : a.col, a.type || 'sedan'); c.v = clamp(+r.v || 0, -TUNE.carReverse, 60);
+  if (ch) { const f = +ch[1] || 0; c.hp = clamp(+ch[0] || 0, 0, c.mhp); if (f > 0) c.fire = f; else if (c.hp <= 0) c.hp = 1; } // 車の体力(けむり・火)は、そのまま
+  R.jk[id] = T + 1.5; shootEv(['j', id]); enterCar(c); // 相手の画面で車が消えるまで、相手の車は見せない・ぶつからない
+  toast(tr('{name}の車を奪った！', { name: raceName(id) }), 1.8);
+}
+function jackedBy(tid, by) {
+  if (!shootOn() || G.shDown > 0 || !R.state || R.state.phase !== 'play') return;
+  const mine = tid === R.me && player.mode === 'car', rider = player.mode === 'ride' && player.ride === tid;
+  const late = player.mode === 'foot' && R.rideOff && R.rideOff.id === tid && T - R.rideOff.t < 1.5 && G.stunT <= 0; // 先に「運転している人が降りた」が届いたとき
+  if (!mine && !rider && !late) return;
+  if (mine) { const c = player.car; exitCar(); removeCar(c); if (c.city) respawnCity(); } else if (rider) leaveRide();
+  R.rideOff = null; G.jackCd = T + SHOOT_T.jackCd;
+  toast(tr('{name}に車を奪われた！', { name: raceName(by) }), 2);
+  shootHurt(SHOOT_T.jackDmg, by);
+  if (G.shDown <= 0) { G.stunT = SHOOT_T.jackDown; G.jackDn = true; player.per.g.rotation.x = -Math.PI / 2; }
+}
+function startRide(id) {
+  const r = R.remotes[id]; player.mode = 'ride'; player.ride = id; R.rideEx = (r && r.ex) || 0; R.rideOff = null;
+  player.per.g.visible = false; endScope(); releaseHeld(); toast(tr('助手席に乗った！ ピストルとマシンガンで撃てる'), 2.2);
+}
+function leaveRide() { // 運転している人の車の横(運転席の反対がわ)に降りる
+  const id = player.ride, a = R.avatars[id]; player.mode = 'foot'; player.ride = null; player.per.g.visible = true; releaseHeld();
+  if (a) { const rx = -Math.cos(a.h), rz = Math.sin(a.h); player.x = a.x + rx * 2.4; player.z = a.z + rz * 2.4; player.h = a.h; resolve(player, 0.5); }
+  return id;
+}
+function updateRide(dt) {
+  const id = player.ride, a = R.avatars[id], r = R.remotes[id];
+  if (r && (r.ex || 0) > R.rideEx) { // 乗っていた車が爆発した
+    leaveRide(); R.rideBoom = { id, t: T }; const by = r.eb && r.eb !== R.me && !mateOf(r.eb) ? r.eb : null; shootHurt(CARD.boomIn, by); return;
+  }
+  if (!a || !a.seen || !r || !r.c || r.dd || !R.state || R.state.phase !== 'play') { leaveRide(); R.rideOff = { id, t: T }; return; } // 運転している人が降りた
+  player.x = a.x; player.z = a.z; player.v = r.v || 0; if (!atk && !pendShot) player.h = a.h;
+  player.per.g.position.set(player.x, 0.6, player.z);
+  $('enterBtn').textContent = tr('降りる'); $('enterBtn').classList.remove('near');
 }
 // 毎フレーム(撃ち合いのとき)
 function updateShoot(dt) {
@@ -1860,7 +1915,7 @@ function updateShoot(dt) {
   $('hurt').style.opacity = Math.max(0, hurtT / 0.35) * 0.9 + (player.hp > 0 && player.hp < 30 ? 0.25 : 0);
   statusTick(player, dt); $('blindFx').style.opacity = player.blind > 0 ? Math.min(1, player.blind) * 0.92 : 0; // 豚の頭をかぶると、前が見えない
   if (G.shDown > 0) { G.shDown -= dt; player.per.g.position.set(player.x, lvY(player.roof) + 0.4, player.z); if (G.shDown <= 0 && R.state && R.state.phase === 'play') shootRespawn(); }
-  player.per.g.visible = player.mode !== 'car' && !G.scope && (T >= G.shInv || Math.floor(T * 10) % 2 === 0); // 無敵の間は、ちかちかする
+  player.per.g.visible = player.mode === 'foot' && !G.scope && (T >= G.shInv || Math.floor(T * 10) % 2 === 0); // 無敵の間は、ちかちかする
   const s = R.state; if (!s || s.phase !== 'play' || G.shDown > 0) { G.pk = null; return; }
   for (const id in R.avatars) shootRun(id); // 車でひく
   // アイテムを拾う(ホストに知らせる)
@@ -1955,6 +2010,7 @@ function endAim() { atk = null; setAtkKnob(0, 0); hideAim(); }
 function atkDown(e) {
   e.preventDefault(); e.stopPropagation();
   try { $('atkBtn').setPointerCapture(e.pointerId); } catch (_) { /* なくてもよい */ }
+  if (player.mode === 'ride' && !rideOk()) { toast(tr('助手席では、ピストルとマシンガンだけ使える'), 1.4); return; } // v=43
   if (!isGun(curWeapon())) { playerAttack(); return; } // 素手・刀は、押したらすぐ
   if (WEAPONS[curWeapon()].scope) { // ライフル(v=29): スコープ。開いているときは撃つ(その指でドラッグしてもねらえる)(v=40)
     if (G.scope) { const sc = G.scope; sc.id = e.pointerId; sc.lx = e.clientX; sc.ly = e.clientY; fireRifle(sc.yaw, sc.pitch); } else startScope(e);
@@ -2483,7 +2539,7 @@ const sailorPer = makePerson(0x1f3a6e, 0x1a1a2a, 0xc89870, { cloth: 'jacket', fr
 //   lent = 情報屋に 0: まだ会っていない、1: 貸した、2: 貸さなかった。tru = トゥルーエンドの順番で貸した。sis = 倉庫で妹を見た
 const G = { twrDown: false, askId: 1, askI: 0, huntT: 0, mode: 'menu', started: false, over: false, money: 0, wanted: 0, mi: 0, si: 0, timeLeft: -1, play: 0, evade: 0, bust: 0, downT: 0, stunT: 0, shop: null, shopLock: null, hitCd: 0, spawnCd: 0, failWait: 0, waitMsg: '', free: null, done: {}, offer: null, markLock: null, freeT: 0, bosses: [], lent: 0, tru: 0, sis: 0, left: 0, bumps: 0, bumpCd: 0, ramCd: 0, busy: false, tp: null, story: null, sleep: false, camYaw: Math.PI, camDrag: 0, clock: DAY.race, phase: 'night', out: false, watchYaw: 0, rule: 'deliver', tagUntil: 0 };
 // 配達競争の状態(online.js から setRace でもらう)
-const R = { me: null, state: null, remotes: {}, avatars: {}, sendT: 0, ev: [], evSeq: 0, evSeen: {}, gotN: 0, runCd: {}, itemM: [], soloKeep: null }; // ev〜soloKeep は撃ち合い(v=28)
+const R = { me: null, state: null, remotes: {}, avatars: {}, sendT: 0, ev: [], evSeq: 0, evSeen: {}, gotN: 0, runCd: {}, itemM: [], soloKeep: null, jk: {}, rideOff: null, rideBoom: null, rideEx: 0, exBy: null }; // ev〜soloKeep は撃ち合い(v=28)
 let toastT = 0;
 function toast(s, t) { const e = $('toast'); e.textContent = s; e.style.opacity = 1; toastT = t || 2.2; }
 function addWanted(n) { if (G.mode !== 'solo') return; const before = G.wanted; G.wanted = Math.min(5, G.wanted + n); G.evade = 0; if (G.wanted > before && before === 0) toast(tr('警察に追われている！')); }
@@ -3080,8 +3136,15 @@ function readInput() {
 /* ===== 車の乗り降り ===== */
 function nearestEnterable() { if (player.roof) return null; let best = null, bd = TUNE.enterDist; for (const c of cars) { if ((c.kind === 'police' && G.mode !== 'solo') || c.flee || c.kind === 'hunter' || c.dead) continue; const d = carDist(c, player.x, player.z) - (c.type === 'truck' || c.type === 'bus' ? 0.4 : 0); if (d < bd) { bd = d; best = c; } } return best; }
 function toggleCar() {
-  if (!G.started || G.stunT > 0 || G.downT > 0 || G.out || kdFrozen() || (shootOn() && G.shDown > 0) || paused()) return; if (player.mode === 'car') { exitCar(); return; }
-  const c = nearestEnterable(); if (!c) return;
+  if (!G.started || G.stunT > 0 || G.downT > 0 || G.out || kdFrozen() || (shootOn() && G.shDown > 0) || paused()) return; if (player.mode === 'car') { exitCar(); return; } if (player.mode === 'ride') { leaveRide(); return; }
+  const c = nearestEnterable(), rc = remoteCarNear();
+  if (rc && (!c || rc.d < carDist(c, player.x, player.z))) { // サバイバル(v=43): ほかの人の車。味方なら助手席、敵なら奪う
+    if (mateOf(rc.id)) { if (Object.keys(R.remotes).some(k => R.remotes[k] && R.remotes[k].ri === rc.id)) toast(tr('助手席はもういっぱい'), 1.2); else startRide(rc.id); }
+    else if (T < (G.jackCd || 0)) toast(tr('すぐには奪い返せない…'), 1.2);
+    else jackCar(rc.id);
+    return;
+  }
+  if (!c) return;
   if (c.kind === 'traffic') { ejectDriver(c); if (Math.abs(c.v) > 1) { addWanted(1); if (G.mode === 'solo') toast(tr('車を奪った！'), 1.4); } }
   else if (c.kind === 'police') stealPolice(c);
   enterCar(c);
@@ -3103,15 +3166,17 @@ function exitCar() {
 }
 
 /* ===== 毎フレームの動き ===== */
-let shownCar = null;
+let shownCar = null, shownRide = null;
 function updatePlayer(dt) {
   const inCar = player.mode === 'car'; if (inCar !== shownCar) { shownCar = inCar; document.body.classList.toggle('incar', inCar); } // 車のボタンに切りかえ
+  const riding = player.mode === 'ride'; if (riding !== shownRide) { shownRide = riding; document.body.classList.toggle('riding', riding); } // 助手席(v=43)
   if (G.downT > 0 || (shootOn() && G.shDown > 0)) { player.per.g.position.set(player.x, lvY(player.roof) + 0.4, player.z); return; } // やられて倒れている
   if (G.stunT > 0) { // 車から引きずり出されて、たおれている
     G.stunT -= dt; player.per.g.position.set(player.x, 0.4, player.z); player.v = 0;
-    if (G.stunT <= 0) { player.per.g.rotation.x = 0; G.boomDn = false; }
+    if (G.stunT <= 0) { player.per.g.rotation.x = 0; G.boomDn = false; G.jackDn = false; }
     return;
   }
+  if (player.mode === 'ride') { updateRide(dt); return; }
   if (player.mode === 'foot') {
     const a = G.camYaw; const fx = Math.sin(a), fz = Math.cos(a), rx = -Math.cos(a), rz = Math.sin(a);
     let mx = fx * input.jy + rx * input.jx, mz = fz * input.jy + rz * input.jx; const l = Math.hypot(mx, mz); let sp = 0;
@@ -3122,7 +3187,7 @@ function updatePlayer(dt) {
     player.v = sp;
     const per = player.per; per.g.position.set(player.x, player.roof ? player.roof.top : onWalk(player.x, player.z) ? 0.3 : 0, player.z); per.g.rotation.y = player.h; animPerson(per, sp, dt);
     if (player.swing > 0) { player.swing -= dt; per.armR.rotation.x = -1.5; }
-    $('enterBtn').textContent = tr('乗る'); $('enterBtn').classList.toggle('near', !!nearestEnterable());
+    $('enterBtn').textContent = tr('乗る'); $('enterBtn').classList.toggle('near', !!nearestEnterable() || !!remoteCarNear());
   } else {
     const c = player.car; const th = (input.acc ? 1 : 0) - (input.rev ? 1 : 0), st = input.jx;
     if (input.brake) { const b = Math.min(Math.abs(c.v), TUNE.carBrake * dt); c.v -= Math.sign(c.v) * b; }
@@ -3143,7 +3208,7 @@ function updateTraffic(c, dt) {
   if (!c.flee && player.mode === 'car') others[0].len = carType(player.car).len;
   for (const o of cars) if (o !== c && o.kind !== 'player') others.push({ x: o.x, z: o.z, len: carType(o).len, same: o.kind !== 'traffic' || (Math.sin(o.h) * fx + Math.cos(o.h) * fz) > 0.5 });
   const myL = carType(c).len;
-  for (const id in R.avatars) { const a = R.avatars[id]; if (a.seen) others.push({ x: a.x, z: a.z, same: true }); }
+  for (const id in R.avatars) { const a = R.avatars[id]; if (a.seen && !a.ride) others.push({ x: a.x, z: a.z, same: true }); }
   for (const o of others) { const rx = o.x - c.x, rz = o.z - c.z, ah = rx * fx + rz * fz, sd = Math.abs(rx * fz - rz * fx); if (ah > 0 && ah < 3.1 + (myL + (o.len || 4.4)) / 2 && sd < 2.4 && o.same) { blocked = true; break; } } // 長い車は、前の車との間をあける
   if (!blocked) for (const g of gangs) { if (g.hp <= 0 || !g.per.g.visible) continue; const rx = g.x - c.x, rz = g.z - c.z, ah = rx * fx + rz * fz, sd = Math.abs(rx * fz - rz * fx); if (ah > 0 && ah < 6 + ahead && sd < 2) { blocked = true; break; } }
   if (!blocked) for (const g of npcs) { if (g.hp <= 0) continue; const rx = g.x - c.x, rz = g.z - c.z, ah = rx * fx + rz * fz, sd = Math.abs(rx * fz - rz * fx); if (ah > 0 && ah < 6 + ahead && sd < 2) { blocked = true; break; } }
@@ -3230,7 +3295,7 @@ function carBoom(c) {
   if (c.body) c.body.material = [WRECK, WRECK, WRECK]; if (c.glow) c.glow.visible = false; if (c.lights) for (const l of c.lights) l.visible = false;
   { const i = MX.hunters.indexOf(c); if (i >= 0) MX.hunters.splice(i, 1); }
   boomFx(x, z);
-  if (!solo && mine) R.ex = (R.ex || 0) + 1; // ほかの人の画面にも爆発を見せる(getMe の ex)
+  if (!solo && mine) { R.ex = (R.ex || 0) + 1; R.exBy = by || R.me; } // ほかの人の画面にも爆発を見せる(getMe の ex)
   if (sh && byMe) { const r1 = n => Math.round(n * 10) / 10; shootEv(['x', r1(x), r1(z), by && by !== R.me ? by : '']); } // サバイバル: まわりの人にもダメージ
   if (mine) { // 乗ったまま爆発
     if (solo) hurtPlayer(CARD.boomIn); else if (sh) shootHurt(CARD.boomIn, by && by !== R.me ? by : null); else boomDown();
@@ -3347,7 +3412,7 @@ function carPairs() {
   }
   // 配達競争: ほかの人(の車)に重ならないように、自分だけ押し返す
   for (const id in R.avatars) {
-    const av = R.avatars[id]; if (!av.seen) continue; const r = (av.car ? 2 : 0.6) + (player.mode === 'car' ? 2 : 0.6);
+    const av = R.avatars[id]; if (!av.seen || av.ride || player.mode === 'ride' || (R.jk[id] || 0) > T) continue; const r = (av.car ? 2 : 0.6) + (player.mode === 'car' ? 2 : 0.6);
     const o = player.mode === 'car' ? player.car : player, oa = av.car ? { x: av.x, z: av.z, h: av.h, type: av.type } : { x: av.x, z: av.z }; // 長い車は、まん中の線で見る(v=21)
     const [po, pv] = segPair(player.mode === 'car' ? o : { x: o.x, z: o.z }, oa), dx = po.x - pv.x, dz = po.z - pv.z, d = Math.hypot(dx, dz); if (d > r || d < 0.001) continue;
     if (shootOn()) shootRun(id); // 撃ち合い(v=28): 押し返す前に、ひいたかを見る
@@ -3492,16 +3557,16 @@ function updateAvatars(dt) {
     a.star.visible = !!r.w; // 手配中の人の頭の上に、黄色い★
     if (r.w) { a.star.position.set(a.x, (a.car ? 3.4 : 3.3) + Math.sin(T * 4) * 0.15, a.z); a.star.rotation.y += dt * 3; }
     if (!a.seen || (r.rf || 0) !== (a.rf || 0)) { a.x = r.x; a.z = r.z; a.h = r.h; a.seen = true; a.rf = r.rf || 0; } // 屋上に上がった・おりたときは、すぐその場所に(v=29)
-    a.x += (r.x - a.x) * k; a.z += (r.z - a.z) * k; a.h += angDiff(a.h, r.h) * k; a.car = !!r.c;
+    a.x += (r.x - a.x) * k; a.z += (r.z - a.z) * k; a.h += angDiff(a.h, r.h) * k; a.car = !!r.c; a.ride = r.ri || null; const jk = a.car && (R.jk[id] || 0) > T; // 助手席の人・奪ったばかりの車(v=43)
     if (a.car) { const ty = CAR_KEYS[r.t] || 'sedan', cc = typeof r.cc === 'number' ? r.cc : a.col, pol = !!r.pc; if (ty !== a.type || cc !== a.cc || pol !== !!a.pol) { const vis = a.carM.g.visible; scene.remove(a.carM.g); a.carM = makeCarMesh(cc, pol, pol ? 'sedan' : ty); a.carM.g.visible = vis; a.smk = null; a.type = ty; a.cc = cc; a.pol = pol; } } // 乗りかえた車の形と色(v=21)。パトカー(v=27)
     if (a.car && a.pol) copLights(a.carM, T); // ケイドロの警察のパトカーは、屋根のライトが光る
-    carSmoke(a, a.carM.g, a.car ? r.cb || 0 : 0, dt, (CAR_TYPES[a.type] || CAR_TYPES.sedan).len); // 車のけむり・火(v=42)
+    carSmoke(a, a.carM.g, a.car && !jk ? r.cb || 0 : 0, dt, (CAR_TYPES[a.type] || CAR_TYPES.sedan).len); // 車のけむり・火(v=42)
     if ((r.ex || 0) > (a.ex || 0)) { if (a.exSeen && G.rule !== 'shoot') boomFx(a.x, a.z); a.ex = r.ex; } a.exSeen = true; // その人の車が爆発した(サバイバルは ev 'x' で見せる)
     const isCop = kdCop(id); if (isCop !== !!a.copPer) { const vis = a.per.g.visible; scene.remove(a.per.g); a.per = isCop ? makeCop(SKINS[0]) : makePerson(a.col, 0x23324f, 0xf0c9a0); a.per.g.visible = vis; a.copPer = isCop; } // ケイドロの警察は、歩くと警察官の服
-    a.carM.g.visible = a.car; a.per.g.visible = !a.car;
+    a.carM.g.visible = a.car && !jk; a.per.g.visible = !a.car && !a.ride;
     if (G.rule === 'shoot') { // 撃ち合い(v=28): 持っている武器・たおれている・かぶる/巻きつく・無敵でちかちか
       if ((r.wk || null) !== (a.wk || null)) { setHand(a.per, a, r.wk && WEAPONS[r.wk] ? r.wk : null); a.wk = r.wk || null; }
-      a.per.g.rotation.x = r.dd ? -Math.PI / 2 : 0;
+      a.per.g.rotation.x = r.dd || r.jd ? -Math.PI / 2 : 0;
       const st = r.st || 0; if (st !== (a.st || 0)) { clearStatus(a); if (st === 1) setStatus(a, 'blind'); else if (st === 2) setStatus(a, 'frozen'); a.st = st; }
       if (r.iv && Math.floor(T * 10) % 2) { a.per.g.visible = false; a.carM.g.visible = false; }
     }
@@ -3553,6 +3618,7 @@ function updateCamera(dt) {
   }
   let dist, hgt; const target = player.mode === 'car' ? player.car.h : player.h, by = lvY(player.roof); // by = 屋上の高さ(v=29)
   if (player.mode === 'car') { G.camYaw += angDiff(G.camYaw, target) * Math.min(1, 4 * dt); dist = 11 + Math.abs(player.car.v) * 0.08; hgt = 5; G.camDrag *= 1 - 2 * dt; }
+  else if (player.mode === 'ride') { const ra = R.avatars[player.ride]; if (ra && !atk) G.camYaw += angDiff(G.camYaw, ra.h) * Math.min(1, 1.5 * dt); if (G.camDrag) { G.camYaw += G.camDrag; G.camDrag = 0; } dist = 11; hgt = 5; } // 助手席(v=43): 車のうしろから。ドラッグで回せる
   else { if (input.jy > -0.3 && (Math.abs(input.jx) + Math.abs(input.jy)) > 0.1) G.camYaw += angDiff(G.camYaw, target) * Math.min(1, 1.2 * dt); dist = 7.5; hgt = 3.8; if (G.camDrag) { G.camYaw += G.camDrag; G.camDrag = 0; } }
   const yaw = G.camYaw + (player.mode === 'car' ? G.camDrag : 0);
   const want = new THREE.Vector3(player.x - Math.sin(yaw) * dist, hgt + by, player.z - Math.cos(yaw) * dist);
@@ -3802,7 +3868,7 @@ function frame(now) {
 /* ===== 画面の切りかえ ===== */
 function showOnly(id) { for (const s of ['start', 'lobby', 'result', 'clear']) $(s).classList.toggle('hidden', s !== id); }
 function setPlaying(on) { document.body.classList.toggle('playing', on); G.started = on; }
-function resetPlayerToFoot(x, z, h) { if (player.mode === 'car') exitCar(); if (player.roof) { player.roof = null; dropRoofCops(); } endScope(); player.x = x; player.z = z; player.h = h; player.per.g.visible = true; G.camYaw = h; camPos.set(x - Math.sin(h) * 8, 6, z - Math.cos(h) * 8); }
+function resetPlayerToFoot(x, z, h) { if (player.mode === 'car') exitCar(); if (player.mode === 'ride') { player.mode = 'foot'; player.ride = null; } if (player.roof) { player.roof = null; dropRoofCops(); } endScope(); player.x = x; player.z = z; player.h = h; player.per.g.visible = true; G.camYaw = h; camPos.set(x - Math.sin(h) * 8, 6, z - Math.cos(h) * 8); }
 // Android: スタートを押したら全画面にして横に固定する(iPhone はできないので、縦のときは「横にしてね」の警告だけ)
 function lockLandscape() {
   if (typeof navigator === 'undefined' || !/Android/i.test(navigator.userAgent)) return;
@@ -3858,6 +3924,7 @@ const SC = window.SC = {
   ROOFS, goRoof, leaveRoof, fireRifle, rifleRay, scopeEye, scopeDir, buildings, // テスト用(v=29)
   SNIPE, roofNear, openOffer, // テスト用(v=30)
   CAR_HP, CARD, carHurt, crashDmg, carState, carBoom, nearestEnterable, zoneNow, mateOf, // テスト用(v=42)
+  remoteCarNear, jackCar, startRide, leaveRide, toggleCar, shootHit, // テスト用(v=43)
   onSend: null, onQuit: null,
   startSolo,
   showOnly, setPlaying,
@@ -3875,7 +3942,7 @@ const SC = window.SC = {
     enterCar(car);
     showOnly(null); setPlaying(true); toast(tr(G.rule === 'race' ? 'レーススタート！' : G.rule === 'tag' ? '鬼ごっこスタート！' : G.rule === 'cops' ? 'ケイドロスタート！' : G.rule === 'shoot' ? 'サバイバルスタート！ 武器を拾え' : '配達競争スタート！'), 2.2);
     // 撃ち合い(v=28): ひとり用の持ち物はとっておいて、素手・体力100で始める
-    R.ev = []; R.evSeq = 0; R.evSeen = {}; R.ex = 0; G.boomDn = false; G.zoneOut = false; G.zoneTick = 0; G.zoneOn = false; R.gotN = 0; R.runCd = {}; clearItems(); G.shDown = 0; G.shInv = 0; G.dn = 0; G.by = null; G.pk = null; G.spdT = 0;
+    R.ev = []; R.evSeq = 0; R.evSeen = {}; R.ex = 0; R.exBy = null; R.jk = {}; R.rideOff = null; R.rideBoom = null; G.jackCd = 0; G.jackDn = false; G.boomDn = false; G.zoneOut = false; G.zoneTick = 0; G.zoneOn = false; R.gotN = 0; R.runCd = {}; clearItems(); G.shDown = 0; G.shInv = 0; G.dn = 0; G.by = null; G.pk = null; G.spdT = 0;
     if (G.rule === 'shoot') { if (!R.soloKeep) R.soloKeep = { hp: player.hp, inv: player.inv.slice(), wi: player.wi, ammo: player.ammo, mg: player.mg, rf: player.rf, pigs: player.pigs, snakes: player.snakes, armor: player.armor, heals: player.heals }; shootReset(); }
     else if (R.soloKeep) { Object.assign(player, R.soloKeep); R.soloKeep = null; setHand(player.per, player, player.inv[player.wi]); }
     document.body.classList.toggle('shoot', G.rule === 'shoot');
@@ -3948,6 +4015,8 @@ const SC = window.SC = {
       const wk = player.inv[player.wi]; if (wk && wk !== 'fist' && player.mode === 'foot') me.wk = wk;
       const st = player.frozen > 0 ? 2 : player.blind > 0 ? 1 : 0; if (st) me.st = st; if (G.shDown > 0) me.dd = 1; if (T < G.shInv) me.iv = 1;
       if (player.roof) me.rf = ROOFS.indexOf(player.roof) + 1; // 屋上にいる(v=29)
+      if (player.mode === 'car') me.ch = [Math.round(player.car.hp), r1(player.car.fire || 0)]; // 車の体力と火(奪われたときに使う)(v=43)
+      if (player.mode === 'ride') me.ri = player.ride; if (G.jackDn && G.stunT > 0) me.jd = 1; if (R.ex && R.exBy) me.eb = R.exBy; // 助手席・奪われてたおれている・車をこわした人(v=43)
     }
     if (G.mode === 'race') {
       if (G.out) me.out = 1; else if (G.wanted) me.w = 1;

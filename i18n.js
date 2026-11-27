@@ -328,6 +328,12 @@
     /* ---------- 車の耐久・安全地帯・チーム戦(v=42) ---------- */
     '車が燃えている！ 早く降りて！': ['Your car is on fire! Get out now!', '차에 불이 붙었다! 빨리 내려!'],
     '車が爆発した！': ['Your car blew up!', '차가 폭발했다!'],
+    '{name}の車を奪った！': ['You stole {name}\'s car!', '{name}의 차를 빼앗았다!'],
+    '{name}に車を奪われた！': ['{name} stole your car!', '{name}에게 차를 빼앗겼다!'],
+    '助手席に乗った！ ピストルとマシンガンで撃てる': ['You\'re riding shotgun! You can shoot pistols and machine guns', '조수석에 탔다! 권총과 기관총을 쏠 수 있다'],
+    '助手席はもういっぱい': ['The passenger seat is taken', '조수석은 이미 찼다'],
+    'すぐには奪い返せない…': ['You can\'t steal one back yet…', '바로 다시 빼앗을 수는 없다…'],
+    '助手席では、ピストルとマシンガンだけ使える': ['Only pistols and machine guns work from the passenger seat', '조수석에서는 권총과 기관총만 쓸 수 있다'],
     '車が爆発した… ミッション失敗': ['The car blew up… Mission failed', '차가 폭발했다… 미션 실패'],
     '安全地帯がせまくなってきた！ 青いかべの中へ': ['The safe zone is shrinking! Get inside the blue wall', '안전지대가 좁아지고 있다! 파란 벽 안으로'],
     '安全地帯の外！ 体力がへっている': ['Outside the safe zone! You\'re losing health', '안전지대 밖! 체력이 줄고 있다'],

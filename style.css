@@ -132,6 +132,7 @@ body.playing.incar #carBox { display: block; }
 #accBtn.on { background: rgba(70, 220, 90, .75); }
 #brkBtn.on { background: rgba(240, 70, 60, .75); }
 body.incar #atkBox, body.incar #dashBtn { display: none !important; }
+body.riding #dashBtn { display: none !important; } /* 助手席(v=43): 走れない。こうげきは出す */
 body.playing.incar #btns { right: 22px; bottom: 124px; }
 
 /* 店の画面 */
