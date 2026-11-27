@@ -8,8 +8,8 @@
 import {
   db, auth, ref, get, set, update, remove, onValue,
   onDisconnect, serverTimestamp, runTransaction, signInAnonymously
-} from "./firebase.js?v=41";
-import { sync as syncGame, makeGame, roomPath, TIMES, RULES } from "./online.js?v=41";
+} from "./firebase.js?v=42";
+import { sync as syncGame, makeGame, roomPath, TIMES, RULES, TEAM_N } from "./online.js?v=42";
 
 const MAX_PLAYERS = 4;
 const MIN_PLAYERS = 2;
@@ -222,6 +222,12 @@ function render() {
   const rule = RULES.includes(room.meta && room.meta.rule) ? room.meta.rule : "deliver";
   for (const k of RULES) { const b = $("lbR" + k); b.classList.toggle("on", k === rule); b.disabled = !iAmHost || started; }
   $("lbRuleNote").textContent = tr(RULE_NOTE[rule]);
+  // サバイバルの戦い方(v=42): ひとりずつ / チーム(4人のときだけ)
+  const canTeam = onlineCount === TEAM_N, team = !!(room.meta && room.meta.team) && canTeam;
+  $("lbTeamRow").classList.toggle("hidden", rule !== "shoot");
+  $("lbMsolo").classList.toggle("on", !team); $("lbMteam").classList.toggle("on", team);
+  $("lbMsolo").disabled = !iAmHost || started; $("lbMteam").disabled = !iAmHost || started || !canTeam;
+  $("lbTeamNote").textContent = rule !== "shoot" ? "" : canTeam ? (team ? tr("赤と青の2人ずつ。味方の弾は当たらない。チームの合計で勝ち") : "") : tr("チーム戦は4人のときだけ");
   $("lbStart").classList.toggle("hidden", !iAmHost || started);
   $("lbStart").disabled = onlineCount < MIN_PLAYERS;
   $("lbReset").classList.toggle("hidden", !iAmHost || !started);
@@ -232,7 +238,7 @@ $("lbStart").addEventListener("click", () => guard(async () => {
   const list = playerList();
   const on = list.filter(isOnline);
   if (on.length < MIN_PLAYERS) return;
-  const changes = { "meta/started": true, "meta/startedAt": serverTimestamp(), game: makeGame(on, room.meta.time, room.meta.rule), pos: null };
+  const changes = { "meta/started": true, "meta/startedAt": serverTimestamp(), game: makeGame(on, room.meta.time, room.meta.rule, room.meta.team), pos: null };
   for (const p of list) if (!isOnline(p)) changes["players/" + p.id] = null; // 切断中の人はこの試合に入れない
   await update(ref(db, roomPath(code)), changes);
 }));
@@ -249,11 +255,17 @@ const RULE_NOTE = {
   race: "光るチェックポイントを順番に8つ回る。先にゴールした人の勝ち",
   tag: "鬼にぶつかられると、鬼が交代。3分たったときに鬼だった人の負け",
   cops: "警察1人がパトカーで追いかける。つかまると警察の仲間に。4分逃げ切った人の勝ち",
-  shoot: "素手で始まって、道に落ちている武器を拾って戦う。緑の光から屋上にも上がれる。3分でたおした数がいちばん多い人の勝ち",
+  shoot: "素手で始まって、道に落ちている武器を拾って戦う。1分たつと安全地帯がせまくなる。3分でたおした数がいちばん多い人の勝ち",
 };
 for (const k of RULES) $("lbR" + k).addEventListener("click", () => {
   if (!room || !room.meta || room.meta.host !== uid || room.meta.started) return;
   update(ref(db, roomPath(code) + "/meta"), { rule: k }).catch(console.error);
+});
+
+// サバイバルの戦い方をえらぶ(v=42。ホストだけ。試合の前だけ)
+for (const [id, v] of [["lbMsolo", false], ["lbMteam", true]]) $(id).addEventListener("click", () => {
+  if (!room || !room.meta || room.meta.host !== uid || room.meta.started) return;
+  update(ref(db, roomPath(code) + "/meta"), { team: v }).catch(console.error);
 });
 
 // ロビーにもどす
