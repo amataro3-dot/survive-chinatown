@@ -3095,13 +3095,21 @@ function setKnob(dx, dy) { jk.style.left = (JX + dx) + 'px'; jk.style.bottom = (
 function moveJoy(e) { let dx = e.clientX - joy.sx, dy = e.clientY - joy.sy; const l = Math.hypot(dx, dy); if (l > 50) { dx *= 50 / l; dy *= 50 / l; } joy.dx = dx; joy.dy = dy; setKnob(dx, dy); }
 touchEl.addEventListener('pointerdown', e => {
   if (!G.started) return; const cx = JX, cy = innerHeight - JB;
-  if (!joy && Math.hypot(e.clientX - cx, e.clientY - cy) < 130) { joy = { id: e.pointerId, sx: cx, sy: cy, dx: 0, dy: 0 }; moveJoy(e); }
-  else if (!camTouch) { camTouch = { id: e.pointerId, x: e.clientX, y: e.clientY }; }
+  // スティックのまわりをさわったら、いつも新しい指でスティックを動かす(iPhone で「指をはなした」が届かず、前の指が残っていても動くように)(v=44)
+  if (Math.hypot(e.clientX - cx, e.clientY - cy) < 130) { joy = { id: e.pointerId, sx: cx, sy: cy, dx: 0, dy: 0 }; moveJoy(e); }
+  else { camTouch = { id: e.pointerId, x: e.clientX, y: e.clientY }; }
   try { touchEl.setPointerCapture(e.pointerId); } catch (_) { /* なくてもよい */ }
 });
 touchEl.addEventListener('pointermove', e => { if (joy && e.pointerId === joy.id) moveJoy(e); else if (camTouch && e.pointerId === camTouch.id) { if (G.scope) scopeDrag(e.clientX - camTouch.x, e.clientY - camTouch.y); else G.camDrag -= (e.clientX - camTouch.x) * 0.008; camTouch.x = e.clientX; camTouch.y = e.clientY; } }); // スコープの間は、画面のドラッグでねらう(v=40)
 function endPtr(e) { if (joy && e.pointerId === joy.id) { joy = null; setKnob(0, 0); } if (camTouch && e.pointerId === camTouch.id) camTouch = null; }
 touchEl.addEventListener('pointerup', endPtr); touchEl.addEventListener('pointercancel', endPtr);
+// 画面から指が全部はなれたら、スティック・カメラ・押している間だけのボタンをもどす(届かなかった「指をはなした」のかわり)。ほかのアプリに切りかえたときも(v=44)
+function clearTouches() { if (joy) { joy = null; setKnob(0, 0); } camTouch = null; releaseHeld(); }
+function allUp(e) { if (e.touches && e.touches.length === 0) setTimeout(() => { if (!G.touchN) clearTouches(); }, 60); }
+addEventListener('touchstart', e => { G.touchN = e.touches.length; }, { passive: true, capture: true });
+addEventListener('touchend', e => { G.touchN = e.touches.length; allUp(e); }, { passive: true, capture: true });
+addEventListener('touchcancel', e => { G.touchN = e.touches.length; allUp(e); }, { passive: true, capture: true });
+addEventListener('blur', clearTouches); document.addEventListener('visibilitychange', () => { if (document.hidden) clearTouches(); });
 $('enterBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); toggleCar(); });
 $('atkBtn').addEventListener('pointerdown', atkDown);
 $('scopeX').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); endScope(); }); // スコープを閉じる(v=40)

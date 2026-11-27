@@ -65,11 +65,11 @@ with sync_playwright() as p:
 
     # ---------- 敵の車を奪う ----------
     drive(F, sx, sz, 0, hp=60); wait(a, 300)
-    ev(F, "(SC.player.car.v = 6, 0)")  # 走っていても奪える
     place(a, sx + lx, sz + lz); full(a); full(F); wait(a, 900); until(a, f"SC.remoteCarNear() && SC.remoteCarNear().id === '{fid}'")
     check(ev(a, "SC.remoteCarNear() && SC.remoteCarNear().id") == fid, "敵の車のそばで、奪える車が見つかる")
     check("near" in (a.get_attribute("#enterBtn", "class") or ""), "「乗る」ボタンが光る")
-    ev(F, "(SC.player.car.v = 0, 0)")
+    ev(F, "(SC.player.car.v = 6, 0)"); wait(a, 250)  # 走っていても奪える(A は車についていく)
+    fx, fz = ev(F, "[SC.player.car.x, SC.player.car.z]"); place(a, fx + lx, fz + lz); until(a, f"SC.remoteCarNear() && SC.remoteCarNear().id === '{fid}'", 1500)
     enter(a); wait(a, 900)
     check(mode(a) == "car" and ev(a, "SC.player.car.type") == "wagon" and ev(a, "SC.player.car.hp") == 60, f"奪うと、同じ種類・同じ体力の車に乗る(体力 {ev(a, 'SC.player.car && SC.player.car.hp')})")
     check("奪った" in a.inner_text("#toast"), "画面に「〇〇の車を奪った！」")
