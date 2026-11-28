@@ -1,4 +1,4 @@
-"""配達競争の警察と時間えらびのテスト(v=20): にせ Firebase と、にせ Three.js で、スマホ3台ぶんを同時に動かす
+"""配達競争の警察と時間えらびのテスト(v=20。v=46 から配達競争に警察は出ない。それを確かめてから、TUNE.racePolice.on = true にして前の動きも確かめる): にせ Firebase と、にせ Three.js で、スマホ3台ぶんを同時に動かす
 使い方(Claude 用): python3 tests/race_police_test.py . <スクリーンショットを置くフォルダ>
 時間えらび・人をひくと追われる・★がみんなに見える・パトカーと警察官がみんなに見える・ほかの人のパトカーにぶつけると手配・
 つかまると観戦(荷物が落ちる)・逃げ切る・のこり1人で勝ち・もう一度・引き分けの決め方・英語。"""
@@ -69,6 +69,12 @@ with sync_playwright() as p:
     # ---------- B が荷物を取って、人をひく ----------
     pk = get_at(rp + "/game/pkg"); warp(b, pk["x"], pk["z"]); wait(b, 800)
     check(get_at(rp + "/game/pkg/holder") == "uid_B", "B が荷物を持つ")
+    # v=46: 配達競争には警察を出さない(人をひいても追われない)
+    for _ in range(5): hit_ped(b); wait(b, 150)
+    b.evaluate("SC.player.car.v = 0"); wait(b, 2600)
+    check(ev(b, "SC.G.wanted") == 0 and ev(b, "SC.cars.filter(c => c.kind === 'police').length") == 0 and "追われている" not in b.inner_text("#toast"), "v=46: 配達競争では、人をひいても警察は出ない")
+    # ここから下は、警察を出す設定(TUNE.racePolice.on = true)にしたときの動き(v=20〜45 のまま)
+    for pg in (a, b, c): pg.evaluate("SC.TUNE.racePolice.on = true")
     for _ in range(5):
         if ev(b, "SC.G.wanted"): break
         hit_ped(b); wait(b, 150)

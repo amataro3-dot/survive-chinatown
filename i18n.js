@@ -328,6 +328,7 @@
     /* ---------- 車の耐久・安全地帯・チーム戦(v=42) ---------- */
     '車が燃えている！ 早く降りて！': ['Your car is on fire! Get out now!', '차에 불이 붙었다! 빨리 내려!'],
     '車が爆発した！': ['Your car blew up!', '차가 폭발했다!'],
+    'テーザーガン！ しびれて動けない': ['Tased! You can\'t move', '테이저건! 몸이 저려서 움직일 수 없다'],
     '{name}の車を奪った！': ['You stole {name}\'s car!', '{name}의 차를 빼앗았다!'],
     '{name}に車を奪われた！': ['{name} stole your car!', '{name}에게 차를 빼앗겼다!'],
     '助手席に乗った！ ピストルとマシンガンで撃てる': ['You\'re riding shotgun! You can shoot pistols and machine guns', '조수석에 탔다! 권총과 기관총을 쏠 수 있다'],

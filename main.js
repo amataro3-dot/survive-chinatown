@@ -26,7 +26,7 @@ const TUNE = {
   posRate: 0.125,                  // 配達競争: 自分の位置を送る間隔(秒)
   // 配達競争の警察(v=20): 人をひいた人だけ追われる。パトカーの数・中の警察官の数・パトカーにぶつけて手配になる速さ
   //   逃げ切る距離と秒・つかまるまでの秒は police と同じ
-  racePolice: { cars: 1, crew: 2, ramSpeed: 9 },
+  racePolice: { on: false, cars: 1, crew: 2, ramSpeed: 9 }, // v=46: 配達競争には警察を出さない(on: true にすると、v=20〜45 と同じ)
   peace: true,                     // お使いの間(大きな仕事が終わるまで)は、マフィアがおそってこない
   hp: 100, deathFine: 0.1,         // 主人公の体力、やられたときに減るお金(所持金の1割。最低$100)
   gang: { count: 16, hp: 100, speed: 4.2, turf: 15, giveUp: 32, respawn: 30, feud: 12, feudGiveUp: 22, feudDmg: 2 }, // ギャング: 数(街)・体力・走る速さ・なわばりの広さ・あきらめる距離・生きかえるまでの秒
@@ -1308,6 +1308,9 @@ const AIM = { dead: 16, max: 18, assist: 0.12, tapAssist: 0.35, wait: 0.4 }; // 
 const GANG_W = { fist: { dmg: 5, cd: 1.0, range: 1.8 }, knife: { dmg: 12, cd: 1.1, range: 2.2 }, pistol: { dmg: 8, cd: 1.5, range: 18 },
   // v=19 幹部と大ボスの武器: 青龍刀(黒の幹部)・マシンガン(白の幹部。burst 発うって rest 秒休む)・日本刀(大ボス)
   dao: { dmg: 20, cd: 1.2, range: 2.8 }, mg: { dmg: 3, cd: 0.14, range: 20, burst: 6, rest: 1.6 }, katana: { dmg: 16, cd: 0.9, range: 2.5 } };
+/* 警察官の武器(v=46。ひとり用だけ。降りた警察官が使う)。★2 = テーザーガン(ダメージなし。当たるとヘビと同じで MKT.freeze 秒動けない。車の中には効かない)、★3から = ピストル
+   hit = 当たる割合、near = これより近いと撃たずにつかまえに来る、first = 降りてから最初に撃つまで、again = しびれが切れてから、また当たるまでの秒 */
+const COP_W = { taser: { range: 12, cd: 3.5, hit: 0.6 }, pistol: { dmg: 10, cd: 1.2, range: 22, hit: 0.6 }, near: 2.2, first: 0.8, again: 3, taserAt: 2, pistolAt: 3 };
 // 病院(東側の白い建物)。やられたら、この前で目がさめる(道路の方を向いて)
 const HOSPITAL = { x: roadC(5) + 26, z: roadC(4) + 6.8, h: Math.PI };
 // ホーム(v=14): スタート地点の近くの歩道。青い光に入るとセーブして、体力が全回復する。sx・sz・sh = 「つづきから」と逮捕のあとに立つ所
@@ -1399,7 +1402,7 @@ function lineClear(x0, z0, x1, z1) { const d = Math.hypot(x1 - x0, z1 - z0), n =
 // 見た目だけのもの(弾のすじ・火花)
 const fx = [];
 const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe08a });
-function tracer(x0, z0, x1, z1, y0, y1) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0 === undefined ? 1.6 : y0, z0, x1, y1 === undefined ? 1.5 : y1, z1], 3)); const l = new THREE.Line(g, tracerMat); scene.add(l); fx.push({ m: l, t: 0.08, geo: g }); }
+function tracer(x0, z0, x1, z1, y0, y1, mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0 === undefined ? 1.6 : y0, z0, x1, y1 === undefined ? 1.5 : y1, z1], 3)); const l = new THREE.Line(g, mat || tracerMat); scene.add(l); fx.push({ m: l, t: 0.08, geo: g }); }
 function spark(x, y, z) { const m = new THREE.Mesh(BG(0.35, 0.35, 0.35), MB(0xffd23f)); m.position.set(x, y, z); scene.add(m); fx.push({ m, t: 0.12 }); }
 function updateFx(dt) { for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t -= dt; if (f.t <= 0) { scene.remove(f.m); if (f.geo) f.geo.dispose(); fx.splice(i, 1); } } }
 
@@ -1563,7 +1566,7 @@ function hurtPlayer(d, from) { // from = 弾を撃った相手(v=31: 中華な�
   if (player.hp <= 0) playerDown();
 }
 function playerDown() {
-  G.downT = 2.6; if (player.mode === 'car') exitCar();
+  G.downT = 2.6; if (player.mode === 'car') exitCar(); clearStatus(player); G.taseOk = 0;
   player.per.g.rotation.x = -Math.PI / 2; toast(tr('やられた…'), 2.4);
 }
 function wakeAtHospital() {
@@ -1618,6 +1621,26 @@ function damageNpc(n, dmg, kx, kz) {
     addWanted(1); // 運転手でも警察官でも、たおすと★+1
   }
 }
+// 警察官が撃つ(v=46): ★2 はテーザーガン(歩いている主人公だけ)、★3から はピストル。はなれているときに撃って、近くまで来たら今までどおりつかまえる
+const taserMat = new THREE.LineBasicMaterial({ color: 0x7fd8ff });
+function copShoot(n, dP, dt) {
+  const lv = G.mode === 'solo' ? G.wanted : 0, gun = lv >= COP_W.pistolAt ? 'pistol' : lv >= COP_W.taserAt ? 'taser' : null;
+  if ((n.gun || null) !== gun) { n.gun = gun; setHand(n.per, n, gun ? 'pistol' : null); if (gun && n.shotCd === undefined) n.shotCd = COP_W.first; } // 持っている物(テーザーガンもピストルの形)
+  if (!gun) return; n.shotCd = (n.shotCd === undefined ? COP_W.first : n.shotCd) - dt;
+  const W = COP_W[gun]; if (n.shotCd > 0 || dP < COP_W.near || dP > W.range || G.stunT > 0 || G.downT > 0 || player.hp <= 0 || paused()) return;
+  if (gun === 'taser' && (player.mode !== 'foot' || player.frozen > 0 || T < (G.taseOk || 0))) return; // テーザーガンは車の中には効かない。しびれている間・切れてすぐは撃たない
+  const y1 = lvY(player.roof) + 1.4, y0 = lvY(n.roof) + 1.6;
+  if (!n.roof && !lineClear(n.x, n.z, player.x, player.z)) { n.shotCd = 0.3; return; }
+  n.shotCd = W.cd; n.swing = 0.25; n.h = Math.atan2(player.x - n.x, player.z - n.z);
+  const hit = Math.random() < W.hit, ex = player.x + (hit ? 0 : (Math.random() - 0.5) * 2), ez = player.z + (hit ? 0 : (Math.random() - 0.5) * 2);
+  if (gun === 'taser') {
+    tracer(n.x, n.z, ex, ez, y0 - 0.2, y1 - 0.3, taserMat);
+    if (hit) { setStatus(player, 'tase'); G.taseOk = T + MKT.freeze + COP_W.again; spark(player.x, y1, player.z); toast(tr('テーザーガン！ しびれて動けない'), 1.8); }
+  } else {
+    tracer(n.x, n.z, ex, ez, y0, y1); scarePeds(n.x, n.z, SCARE.gun, SCARE.gunT);
+    if (hit) { const d = W.dmg; if (player.mode === 'car') carHurt(player.car, d); hurtPlayer(d * (player.mode === 'car' ? 0.5 : 1), n); } // 車に乗っていると、車に全部・体に半分(マフィアと同じ)
+  }
+}
 function updateNpcs(dt) {
   const alive = (G.mode === 'solo' || (G.mode === 'race' && !G.out)) && player.hp > 0 && G.downT <= 0;
   for (let i = npcs.length - 1; i >= 0; i--) {
@@ -1651,6 +1674,7 @@ function updateNpcs(dt) {
       if (n.state === 'chase' && !same) faceP = true; // 主人公が屋上: 下の警察官は見上げて待つ
       else if (n.state === 'chase') {
         faceP = true; if (dP > (player.mode === 'car' ? 2.6 : 1.2)) sp = TUNE.police.copSpeed;
+        copShoot(n, dP, dt);
         if (player.mode === 'car' && dP < 3.4 && Math.abs(player.car.v) < 4 && G.stunT <= 0) { n.pull += dt; if (n.pull > TUNE.police.pullTime) { n.pull = 0; pullOut(); } }
         else n.pull = Math.max(0, n.pull - dt);
       } else { // パトカーにもどる
@@ -1957,6 +1981,7 @@ function updateShots(dt) {
 }
 // 豚の頭をかぶる(前が見えない)・ヘビが巻きつく(動けない)。ギャング・運転手・警察官に効く
 function setStatus(f, kind) {
+  if (kind === 'tase') { f.frozen = MKT.freeze; return; } // テーザーガン(v=46): ヘビと同じく動けない(ヘビは巻きつかない)
   if (kind === 'blind') { f.blind = MKT.blind; if (!f.pigM) { f.pigM = marketItem('pig'); f.pigM.scale.set(1.25, 1.25, 1.25); f.pigM.position.y = 2.25; f.per.g.add(f.pigM); } }
   else {
     f.frozen = MKT.freeze;
@@ -2554,7 +2579,7 @@ function kdMakeCop() {
   const c = newCar('police', x, z, h, 0); c.crew = 0; c.v = v; if (R.myCar) removeCar(R.myCar); R.myCar = c;
   player.x = x; player.z = z; enterCar(c);
 }
-function raceWanted(msg) { if (G.mode !== 'race' || G.rule !== 'deliver' || G.out || !G.started) return; if (!G.wanted) { G.wanted = 1; G.spawnCd = 0; toast(tr(msg), 2.4); } G.evade = 0; } // 警察が出るのは配達競争だけ(v=26)
+function raceWanted(msg) { if (!TUNE.racePolice.on) return; if (G.mode !== 'race' || G.rule !== 'deliver' || G.out || !G.started) return; if (!G.wanted) { G.wanted = 1; G.spawnCd = 0; toast(tr(msg), 2.4); } G.evade = 0; } // 警察が出るのは配達競争だけ(v=26)
 // お使いの間(大きな仕事が終わるまで)は、マフィアはおそってこない
 const peace = () => TUNE.peace && G.mi < MISSIONS.length;
 // ゲームが止まっている間(買い物・ミッションをえらぶ・お話・ねる)
@@ -3006,7 +3031,7 @@ function sleepTo(ph) {
 function busted() {
   if (G.mode === 'race') { raceCaught(); return; }
   G.money = Math.max(0, G.money - TUNE.police.fine); G.wanted = 0; G.bust = 0; removeAllPolice(); if (player.mode === 'car') exitCar(); resetPlayerToFoot(HOME.sx, HOME.sz, HOME.sh); // 逮捕されたら、ホームの前にもどる
-  confiscate(); G.stunT = 0; player.per.g.rotation.x = 0; // 逮捕されても武器は没収
+  confiscate(); G.stunT = 0; player.per.g.rotation.x = 0; clearStatus(player); G.taseOk = 0; // 逮捕されても武器は没収。しびれも消える(v=46)
   if (missionOn()) failMission(tr('逮捕された！ -$1000　武器を没収　ミッション失敗')); else toast(tr('逮捕された！ -$1000　武器を没収'), 2.6);
 }
 // 配達競争でつかまった: その場で動けなくなって観戦する(荷物はホストが落とす)
@@ -3138,7 +3163,7 @@ function readInput() {
   input.dash = held.dash;
   // 車: アクセル・ブレーキ・バックのボタン(スティックは左右のハンドルだけ)
   input.acc = held.acc; input.rev = held.rev; input.brake = held.brk;
-  if (G.out || kdFrozen() || (shootOn() && (G.shDown > 0 || player.frozen > 0))) { input.jx = input.jy = 0; input.dash = input.acc = input.rev = false; input.brake = true; } // 配達競争でつかまった人・ケイドロの始まりの警察は動けない
+  if (G.out || kdFrozen() || (shootOn() && G.shDown > 0) || player.frozen > 0) { input.jx = input.jy = 0; input.dash = input.acc = input.rev = false; input.brake = true; } // 配達競争でつかまった人・ケイドロの始まりの警察は動けない
 }
 
 /* ===== 車の乗り降り ===== */
@@ -3933,6 +3958,7 @@ const SC = window.SC = {
   SNIPE, roofNear, openOffer, // テスト用(v=30)
   CAR_HP, CARD, carHurt, crashDmg, carState, carBoom, nearestEnterable, zoneNow, mateOf, // テスト用(v=42)
   remoteCarNear, jackCar, startRide, leaveRide, toggleCar, shootHit, // テスト用(v=43)
+  COP_W, copShoot, // テスト用(v=46)
   onSend: null, onQuit: null,
   startSolo,
   showOnly, setPlaying,
