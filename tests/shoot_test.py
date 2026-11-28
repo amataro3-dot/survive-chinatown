@@ -80,7 +80,7 @@ with sync_playwright() as p:
     # ---------- 撃つ ----------
     place(a, 0, 0, 0); place(b, 0, 8); wait(a, 900)
     tap(a); wait(a, 900)
-    check(hp(b) == 75, f"ピストルが当たると、撃たれた人の体力が25へる(体力 {hp(b)})")
+    check(hp(b) == 70, f"ピストルが当たると、撃たれた人の体力が30へる(体力 {hp(b)})")
     check(ev(a, "SC.player.ammo") == 11, "弾が1発へる")
     for _ in range(3): tap(a); wait(a, 850)
     wait(a, 400)

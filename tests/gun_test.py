@@ -51,7 +51,7 @@ with sync_playwright() as p:
     check(abs(math.atan2(math.sin(h - math.pi / 2), math.cos(h - math.pi / 2))) < 0.05, f"倒している間、主人公はねらう方(東)を向く(向き {h:.2f})")
     pg.screenshot(path=SHOTS + "/g1_aim.png")
     pg.mouse.up(); pg.wait_for_timeout(300)
-    check(ev("SC.player.ammo") == 10 and ev("SC.gangs[0].hp") == 75, f"離すと、ねらった方へ1発。ギャングに25ダメージ(体力 {ev('SC.gangs[0].hp')})")
+    check(ev("SC.player.ammo") == 10 and ev("SC.gangs[0].hp") == 70, f"離すと、ねらった方へ1発。ギャングに30ダメージ(体力 {ev('SC.gangs[0].hp')})")
     check(pg.evaluate("document.getElementById('atkBtn').style.transform") == "", "離すと、ボタンがもとにもどる")
     setup('pistol', 0, 0)
     drag_right(100); pg.wait_for_timeout(200)

@@ -72,7 +72,7 @@ with sync_playwright() as p:
     check(hp(ph[mk]) == 100, "味方を撃っても当たらない")
     place(ph[mk], 120, 200); place(ph[fk], 0, 8); wait(a, 900)
     ev(a, "(SC.player.atkCd = 0, 0)"); tap(a); wait(a, 900)
-    check(hp(ph[fk]) == 75, f"敵には当たる(体力 {hp(ph[fk])})")
+    check(hp(ph[fk]) == 70, f"敵には当たる(体力 {hp(ph[fk])})")
     # 敵をたおして、時間切れ
     for _ in range(3): ev(a, "(SC.player.atkCd = 0, 0)"); tap(a); wait(a, 800)
     wait(a, 600)
@@ -120,7 +120,7 @@ with sync_playwright() as p:
     place(a, sx + ox, sz + oz, math.atan2(-ox, -oz)); ev(a, "(SC.applyItem('pistol'), SC.player.atkCd = 0, 0)")
     ev(ph["B"], "(SC.player.hp = 100, SC.player.armor = 0, 0)"); wait(a, 900)
     tap(a); wait(a, 900)
-    check(ev(ph["B"], "SC.player.car ? SC.player.car.hp : -1") == 75 and hp(ph["B"]) == 87.5, f"車の人を撃つと、車に25・体に半分(車 {ev(ph['B'], 'SC.player.car ? SC.player.car.hp : -1')}・体 {hp(ph['B'])})")
+    check(ev(ph["B"], "SC.player.car ? SC.player.car.hp : -1") == 70 and hp(ph["B"]) == 85, f"車の人を撃つと、車に30・体に半分(車 {ev(ph['B'], 'SC.player.car ? SC.player.car.hp : -1')}・体 {hp(ph['B'])})")
     a.screenshot(path=f"{SHOTS}/t3_zone.png")
     end_now(rp); wait(a, 2500)
 

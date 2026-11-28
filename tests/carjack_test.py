@@ -112,7 +112,7 @@ with sync_playwright() as p:
     ev(a, "(SC.applyItem('pistol'), SC.player.atkCd = 0, 0)")
     place(F2, sx + ox * 1.1, sz + oz * 1.1); full(F2); wait(a, 900)
     tap(a); wait(a, 900)
-    check(hp(F2) == 75, f"助手席からピストルで撃てる(敵の体力 {hp(F2)})")
+    check(hp(F2) == 70, f"助手席からピストルで撃てる(敵の体力 {hp(F2)})")
     ev(a, "(SC.applyItem('rifle'), 0)"); ev(a, "(SC.player.wi = SC.player.inv.indexOf('rifle'), 0)")
     tap(a); wait(a, 300)
     check("ピストルとマシンガンだけ" in a.inner_text("#toast") and not ev(a, "!!SC.G.scope"), "ライフルは助手席では使えない")

@@ -1287,8 +1287,8 @@ const WEAPONS = {
   fist: { name: '素手', dmg: 15, range: 1.9, cd: 0.45, melee: true },
   knife: { name: '刀', dmg: 30, range: 2.5, cd: 0.6, melee: true },
   katana: { name: '日本刀', dmg: 40, range: 2.8, cd: 0.6, melee: true }, // 武器屋で買う
-  pistol: { name: 'ピストル', dmg: 25, range: 38, cd: 0.35, melee: false },
-  mg: { name: 'マシンガン', dmg: 15, range: 34, cd: 0.125, melee: false, auto: true, spread: 0.06 }, // 押している間ずっと撃つ(1秒に8発)
+  pistol: { name: 'ピストル', dmg: 30, range: 38, cd: 0.35, melee: false },
+  mg: { name: 'マシンガン', dmg: 20, range: 34, cd: 0.125, melee: false, auto: true, spread: 0.06 }, // 押している間ずっと撃つ(1秒に8発)
   // 市場で拾う武器(v=11)。thrown = 投げる(ねらい方は銃と同じ。軌道が出る)
   dao: { name: '青龍刀', dmg: 55, range: 3.0, cd: 0.8, melee: true },
   pig: { name: '豚の頭', dmg: 40, range: 15, cd: 0.6, melee: false, thrown: true }, // 当たると頭にかぶさって、前が見えなくなる
