@@ -8,8 +8,8 @@
 import {
   db, auth, ref, get, set, update, remove, onValue,
   onDisconnect, serverTimestamp, runTransaction, signInAnonymously
-} from "./firebase.js?v=46";
-import { sync as syncGame, makeGame, roomPath, TIMES, RULES, TEAM_N } from "./online.js?v=46";
+} from "./firebase.js?v=47";
+import { sync as syncGame, makeGame, roomPath, TIMES, RULES, TEAM_N } from "./online.js?v=47";
 
 const MAX_PLAYERS = 4;
 const MIN_PLAYERS = 2;
